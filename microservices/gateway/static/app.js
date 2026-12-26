@@ -639,7 +639,7 @@ async function loadApplications() {
             html += `
                 <tr>
                     <td><strong>${app.merchant_name}</strong></td>
-                    <td style="color: ${scoreColor}; font-weight: bold;">${app.risk_score ? app.risk_score.toFixed(1) : '-'}/100</td>
+                    <td style="color: ${scoreColor}; font-weight: bold;">${app.status === 'completed' ? app.risk_score.toFixed(1) : '-'}/100</td>
                     <td>${riskBadge}</td>
                     <td>${statusBadge}</td>
                     <td>${new Date(app.created_at).toLocaleString('tr-TR')}</td>
@@ -673,7 +673,7 @@ async function viewDetail(applicationId) {
 
         let html = `
             <div class="score-display" style="background: ${scoreColor}; color: white;">
-                ${data.risk_score ? data.risk_score.toFixed(1) : '-'} / 100
+                ${data.status === 'completed' ? data.risk_score.toFixed(1) : '-'} / 100
                 <div style="font-size: 20px; margin-top: 10px;">${data.risk_category}</div>
                 <div style="font-size: 16px; margin-top: 5px;">${data.merchant_name}</div>
             </div>
