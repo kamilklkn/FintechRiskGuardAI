@@ -64,18 +64,20 @@ Bu sistem, sanal POS ve kurumsal müşteri başvurularını otomatik olarak değ
 
 ## 🔍 Risk Analizi Kaynakları
 
-Sistem şu kaynaklardan veri toplar ve analiz yapar:
+Skor, başvurudaki bilgilerden kurallarla hesaplanır (`microservices/risk-service/scoring.py`). Entegrasyonu henüz olmayan kaynaklar **0 puan** alır ve raporda "Not queried" olarak görünür.
 
-| Kaynak | Açıklama | Ağırlık | Kontrol Edilen |
-|--------|----------|---------|----------------|
-| **MERSIS** | Ticaret Sicil Sistemi | 15% | Şirket kaydı, aktiflik durumu |
-| **Vergi Dairesi** | GİB Kayıtları | 15% | VKN doğrulama, vergi uyumu |
-| **Ticaret Odası** | TOBB Kayıtları | 10% | Ticari sicil kaydı |
-| **BKM** | Bankalararası Kart Merkezi | 10% | Üyelik durumu, geçmiş |
-| **Web İtibarı** | Haber siteleri, şikayet platformları | 15% | Yorumlar, haberler, şikayetler |
-| **Website Doğrulama** | SSL, domain analizi | 10% | SSL sertifikası, domain yaşı |
-| **Fraud Database** | Dolandırıcılık kayıtları | 20% | Kara liste, yasaklama |
-| **Finansal Analiz** | Ciro analizi | 5% | Mali sağlık durumu |
+| Kaynak | En fazla puan | Bugün yapılan kontrol |
+|--------|---------------|------------------------|
+| **MERSIS** | 15 | Numara 16 haneli mi (kayıt sorgulanmaz) |
+| **Vergi Dairesi** | 15 | VKN 10 haneli ve kontrol hanesi doğru mu (kayıt sorgulanmaz) |
+| **Ticaret Sicili** | 10 | Entegrasyon yok, 0 puan |
+| **BKM** | 10 | Numara beyan edildiyse 5 puan (üyelik sorgulanmaz) |
+| **Web İtibarı** | 15 | Entegrasyon yok, 0 puan |
+| **Website** | 10 | Adres `https://` ile mi başlıyor (siteye bağlanılmaz) |
+| **Fraud Database** | 20 | Entegrasyon yok, 0 puan |
+| **Finansal Analiz** | 5 | Beyan edilen aylık ciro |
+
+Bu nedenle bugün alınabilecek en yüksek skor **50 (MEDIUM)**. Sorgulanmamış kaynak varken sistem onay önermez, elle kontrol edilecek kaynakları listeler.
 
 ## 📊 Risk Skorlama Sistemi
 
@@ -92,16 +94,16 @@ Sistem şu kaynaklardan veri toplar ve analiz yapar:
 ### Skor Hesaplama Örneği
 
 ```
-MERSIS Doğrulama:        15/15 puan ✅ (Kayıt bulundu)
-Vergi Kaydı:             15/15 puan ✅ (Aktif ve uyumlu)
-Ticaret Sicili:          10/10 puan ✅ (Kayıtlı ve aktif)
-BKM Üyeliği:             10/10 puan ✅ (Üye bulundu)
-Web İtibarı:             12/15 puan ⚠️ (Genelde pozitif, birkaç şikayet)
-Website:                 10/10 puan ✅ (SSL geçerli, 3 yıllık domain)
-Fraud Kontrolü:          20/20 puan ✅ (Temiz kayıt)
-Finansal Sağlık:          5/5  puan ✅ (Güçlü ciro)
+MERSIS:                  15/15 puan (format geçerli)
+Vergi Kaydı:             15/15 puan (VKN kontrol hanesi doğru)
+Ticaret Sicili:           0/10 puan (sorgulanmadı)
+BKM Üyeliği:              5/10 puan (beyan edildi, sorgulanmadı)
+Web İtibarı:              0/15 puan (sorgulanmadı)
+Website:                 10/10 puan (HTTPS adresi)
+Fraud Kontrolü:           0/20 puan (sorgulanmadı)
+Finansal Sağlık:          5/5  puan (ciro 100.000 TL üzeri)
 ─────────────────────────────────────
-TOPLAM SKOR:             97/100     🟢 EXCELLENT
+TOPLAM SKOR:             50/100     🟡 MEDIUM
 ```
 
 ## 🚀 Kullanım Adımları
@@ -257,77 +259,17 @@ curl -X POST http://localhost:8000/send-report \
 ```python
 Model: Ollama/llama3.2 (Local LLM)
 Role: Financial Risk Analyst
-Goal: Analyze merchant applications and provide accurate risk assessments
-
-Tools:
-- search_mersis(): MERSIS kayıt kontrolü
-- search_tax_office(): Vergi dairesi sorgusu
-- search_trade_registry(): Ticaret odası sorgusu
-- search_bkm(): BKM üyelik kontrolü
-- search_web_reputation(): Web itibar taraması
-- verify_website(): Website güvenlik analizi
-- check_fraud_databases(): Dolandırıcılık DB kontrolü
-- analyze_financial_health(): Mali analiz
+Goal: Explain merchant risk assessments clearly and accurately
 ```
 
-### Agent İş Akışı
+Model yalnızca analiz özetini yazar, skoru değiştiremez. Ollama çalışmıyorsa başvuru yine skorlanır ve özet kurallardan üretilir.
 
-1. **Veri Toplama**: Tüm tool'ları kullanarak veri toplar
-2. **Analiz**: Her kaynaktan gelen veriyi değerlendirir
-3. **Skorlama**: Ağırlıklı ortalama ile skor hesaplar
-4. **Kategorize Etme**: Skora göre risk kategorisi belirler
-5. **Öneri Üretme**: Aksiyon maddeleri oluşturur
-6. **Raporlama**: Detaylı rapor hazırlar
+### İş Akışı
 
-## 📊 Örnek Senaryolar
-
-### Senaryo 1: EXCELLENT Risk Profili (Skor: 95/100)
-
-```
-Şirket: ABC Teknoloji A.Ş.
-MERSIS: Kayıtlı ✅
-VKN: Aktif ✅
-BKM Üye: Evet ✅
-Ciro: 500K TL/ay ✅
-Website: SSL, 5 yıllık ✅
-Web İtibarı: Çok iyi ✅
-Fraud: Temiz ✅
-
-Sonuç: 95/100 - EXCELLENT
-Öneri: Standart şartlarla hemen onaylayın
-```
-
-### Senaryo 2: MEDIUM Risk (Skor: 55/100)
-
-```
-Şirket: XYZ Ticaret Ltd
-MERSIS: Kayıtlı ✅
-VKN: Aktif ✅
-BKM Üye: Hayır ⚠️
-Ciro: 30K TL/ay ⚠️
-Website: Yok ❌
-Web İtibarı: Birkaç olumsuz yorum ⚠️
-Fraud: Temiz ✅
-
-Sonuç: 55/100 - MEDIUM RISK
-Öneri: Gelişmiş izleme ile onaylayın, limitler düşük tutun
-```
-
-### Senaryo 3: HIGH Risk (Skor: 25/100)
-
-```
-Şirket: Test Şirketi
-MERSIS: Bulunamadı ❌
-VKN: Problemli ❌
-BKM Üye: Hayır ❌
-Ciro: Belirsiz ❌
-Website: Yok ❌
-Web İtibarı: Çok sayıda şikayet ❌
-Fraud: Olumsuz kayıt var ❌
-
-Sonuç: 25/100 - HIGH RISK
-Öneri: REDDET veya çok detaylı manuel inceleme yapın
-```
+1. **Kontrol**: Başvurudaki bilgiler kurallarla kontrol edilir
+2. **Skorlama**: Kaynak puanları toplanır, kategori belirlenir
+3. **Öneri**: Geçersiz, eksik ve elle kontrol edilecek bilgiler listelenir
+4. **Özet**: Model bulguları açıklar
 
 ## 🔒 Güvenlik ve Uyum
 
@@ -345,20 +287,7 @@ Sonuç: 25/100 - HIGH RISK
 
 ### Skor Ağırlıklarını Değiştirme
 
-`risk-service/main.py` dosyasında:
-
-```python
-weights = {
-    "mersis": 15,           # MERSIS ağırlığı
-    "tax_office": 15,       # Vergi dairesi ağırlığı
-    "trade_registry": 10,   # Ticaret odası ağırlığı
-    "bkm": 10,             # BKM ağırlığı
-    "web_reputation": 15,   # Web itibarı ağırlığı
-    "website": 10,          # Website ağırlığı
-    "fraud_check": 20,      # Fraud kontrolü ağırlığı
-    "financial_health": 5   # Mali analiz ağırlığı
-}
-```
+`risk-service/scoring.py` dosyasındaki `WEIGHTS` sözlüğünü değiştirin. Toplam 100 olmalıdır. BKM (yarım puan) otomatik uyum sağlar, ciro kademeleri `_check_revenue()` içindedir.
 
 ### E-posta Şablonunu Özelleştirme
 
